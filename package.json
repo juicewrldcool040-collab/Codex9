@@ -1,0 +1,56 @@
+{
+  "name": "betterdesktop",
+  "productName": "BetterDesktop",
+  "version": "0.2.0",
+  "description": "Low-latency peer-to-peer remote desktop (Parsec-style) with host approval.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.0",
+    "peerjs": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.betterdesktop",
+    "productName": "BetterDesktop",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "node_modules/**"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "BetterDesktop shares your screen with people you approve.",
+        "NSMicrophoneUsageDescription": "BetterDesktop can share your computer's audio."
+      }
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": "AppImage"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "BetterDesktop-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "BetterDesktop-Portable.exe"
+    }
+  },
+  "optionalDependencies": {
+    "vigemclient": "^1.0.0"
+  }
+}

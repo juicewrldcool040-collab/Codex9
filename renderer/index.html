@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; media-src 'self' blob: mediastream:; img-src 'self' data:" />
+  <title>BetterDesktop</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- HOME -->
+  <main id="home" class="screen">
+    <header class="brand">
+      <div class="logo"><span></span></div>
+      <h1>BetterDesktop</h1>
+      <p class="tag">Peer-to-peer remote desktop</p>
+    </header>
+
+    <section class="cards">
+      <article class="card">
+        <h2>Share this computer</h2>
+        <p class="muted">Get a code to give to someone. You approve every connection.</p>
+
+        <div id="hostIdle">
+          <button id="startHost" class="btn primary">Start sharing</button>
+        </div>
+
+        <div id="hostActive" hidden>
+          <div class="label">Your code</div>
+          <div class="code-row">
+            <div id="myCode" class="code">··· ··· ···</div>
+            <button id="copyCode" class="btn ghost small">Copy</button>
+          </div>
+          <div class="status"><span class="dot live"></span><span id="hostStatus">Connecting to network…</span></div>
+          <ul id="viewerList" class="viewers"></ul>
+          <button id="stopHost" class="btn danger">Stop sharing</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Connect to a computer</h2>
+        <p class="muted">Enter the 9-digit code from the other person.</p>
+        <form id="connectForm">
+          <input id="codeInput" class="code-input" inputmode="numeric" autocomplete="off"
+                 placeholder="123 456 789" maxlength="11" />
+          <button id="connectBtn" class="btn primary" type="submit">Connect</button>
+        </form>
+        <div class="status" id="viewStatusWrap" hidden><span class="dot"></span><span id="viewStatus"></span></div>
+      </article>
+    </section>
+    <div id="homePad" class="home-pad">
+      <svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg>
+      <span id="homePadText">No controller detected. Plug one in and press any button.</span>
+    </div>
+    <footer class="muted small-text" id="capNote"></footer>
+  </main>
+
+  <!-- VIEWER -->
+  <main id="viewer" class="screen" hidden>
+    <video id="remoteVideo" autoplay playsinline tabindex="0"></video>
+    <div id="padIndicator" class="pad-indicator" aria-live="polite">
+      <svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg>
+      <span id="padIndicatorLabel" class="pad-label">Controller</span>
+    </div>
+    <div id="toolbar" class="toolbar">
+      <span id="stats" class="stats">—</span>
+      <span id="modeBadge" class="badge">View only</span>
+      <span id="padBadge" class="badge on pad-badge" hidden><svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg><span id="padBadgeText">Controller</span></span>
+      <button id="fsBtn" class="btn ghost small">Fullscreen</button>
+      <button id="disconnectBtn" class="btn danger small">Disconnect</button>
+    </div>
+  </main>
+
+  <!-- APPROVAL MODAL -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <h3>Incoming connection</h3>
+      <p>Someone with the ID <code id="reqId"></code> wants to see your screen.</p>
+      <p class="muted">Only allow people you know and expect.</p>
+      <div class="modal-actions">
+        <button id="denyBtn" class="btn ghost">Deny</button>
+        <button id="viewOnlyBtn" class="btn">Allow view only</button>
+        <button id="controlBtn" class="btn primary">Allow control</button>
+      </div>
+    </div>
+  </div>
+
+  <template id="padIconTpl"><span class="pad-mini"><svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg></span></template>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
