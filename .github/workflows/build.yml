@@ -1,43 +1,37 @@
 name: Build BetterDesktop
+
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: write
-env:
-  GH_TOKEN: ${{ github.token }}
+
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'source'
     runs-on: windows-latest
     steps:
-      - name: Get BetterDesktop.zip from the "source" release
-        shell: bash
-        run: |
-          gh release download source -R "$GITHUB_REPOSITORY" -p "*.zip" -D "$RUNNER_TEMP/src"
-          cd "$RUNNER_TEMP/src" && unzip -q *.zip
-          cp -r "$RUNNER_TEMP/src/betterdesktop/." "$GITHUB_WORKSPACE/"
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
-      - shell: bash
-        run: test -d node_modules/vigemclient && echo "controller module OK" || echo "::warning::controller module failed to compile"
-      - run: npx electron-builder --win nsis portable --publish never
+      - name: Install (compiles the controller module)
+        run: npm install
+      - name: Check controller module
+        shell: bash
+        run: test -d node_modules/vigemclient && echo "vigemclient OK" || echo "::warning::vigemclient failed to compile - this build will not have real controller support"
+      - name: Build .exe
+        run: npx electron-builder --win nsis portable --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: dist/*.exe
+
   android:
-    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'source'
     runs-on: ubuntu-latest
     steps:
-      - name: Get BetterDesktop.zip from the "source" release
-        run: |
-          gh release download source -R "$GITHUB_REPOSITORY" -p "*.zip" -D "$RUNNER_TEMP/src"
-          cd "$RUNNER_TEMP/src" && unzip -q *.zip
-          cp -r "$RUNNER_TEMP/src/betterdesktop/." "$GITHUB_WORKSPACE/"
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -48,20 +42,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: |
+      - name: Bundle the app screens into the APK
+        run: |
           mkdir -p /tmp/peer && cd /tmp/peer && npm init -y >/dev/null && npm install peerjs@^1.5.4 >/dev/null
           cd "$GITHUB_WORKSPACE"
           A=android/app/src/main/assets
           mkdir -p $A/www $A/node_modules/peerjs/dist
           cp renderer/* $A/www/
           cp /tmp/peer/node_modules/peerjs/dist/peerjs.min.js $A/node_modules/peerjs/dist/
-      - working-directory: android
+      - name: Build APK
+        working-directory: android
         run: gradle --no-daemon assembleRelease
       - run: cp android/app/build/outputs/apk/release/app-release.apk BetterDesktop.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: BetterDesktop.apk
+
   release:
     needs: [windows, android]
     runs-on: ubuntu-latest
@@ -73,9 +70,14 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: BetterDesktop download ${{ github.run_number }}
+          name: BetterDesktop build ${{ github.run_number }}
           make_latest: true
           body: |
-            PC: BetterDesktop-Portable.exe (runs right away) or BetterDesktop-Setup.exe (installs).
-            Android: BetterDesktop.apk.
+            **PC:** download **BetterDesktop-Portable.exe** (runs right away) or **BetterDesktop-Setup.exe** (installs it).
+            Windows may say "Windows protected your PC": click More info, then Run anyway.
+
+            **Android:** download **BetterDesktop.apk** on your phone and open it. Allow "install unknown apps" when asked.
+            The phone app connects to and controls a PC that is sharing with BetterDesktop.
+
+            **Real controller on the PC:** on the PC being shared, click "Install controller driver" in the app (installs ViGEmBus), then restart BetterDesktop.
           files: out/*
