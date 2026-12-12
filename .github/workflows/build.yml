@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022   # Visual Studio 2022: windows-latest's VS 2026 isn't supported by node-gyp yet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +32,7 @@ jobs:
             echo "controller module OK"
           else
             echo "::warning::vigemclient failed to compile"
+            rm -rf node_modules/vigemclient
             grep -iE "error|gyp ERR|MSB|fatal" "$RUNNER_TEMP/vigem.log" | head -20 | while IFS= read -r l; do echo "::warning::VIGEM: ${l:0:300}"; done
             tail -8 "$RUNNER_TEMP/vigem.log" | while IFS= read -r l; do echo "::warning::VIGEM-TAIL: ${l:0:300}"; done
           fi
@@ -45,7 +46,12 @@ jobs:
               || (echo "::warning::electron rebuild failed"; tail -12 "$RUNNER_TEMP/rebuild.log" | while IFS= read -r l; do echo "::warning::REBUILD: ${l:0:300}"; done)
           fi
       - name: Build .exe
-        run: npx electron-builder --win nsis portable --publish never -c.npmRebuild=false
+        shell: bash
+        run: |
+          npx electron-builder --win nsis portable --publish never -c.npmRebuild=false > "$RUNNER_TEMP/eb.log" 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -15 "$RUNNER_TEMP/eb.log" | while IFS= read -r l; do echo "::error::BUILD: ${l:0:300}"; done; fi
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: windows
