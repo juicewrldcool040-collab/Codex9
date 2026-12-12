@@ -1,5 +1,6 @@
 // BetterDesktop — main process: window, screen capture, and OS input injection.
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, screen } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
 
 // Input injection (mouse/keyboard). Optional: viewing still works without it.
@@ -30,6 +31,97 @@ if (process.platform === 'win32') {
   }
 }
 const pads = new Map(); // "session:index" -> X360 controller
+
+// ---------- Driver-free virtual controller (Windows 10 1809+ built-in InputInjector) ----------
+// A hidden Windows PowerShell 5.1 helper creates real virtual gamepads with no driver install.
+// Games that use Windows.Gaming.Input / GameInput see it. Older XInput-only games may not:
+// for those, the host can switch remote controllers to keyboard + mouse.
+const NATIVE_PAD_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+try {
+  [void][Windows.UI.Input.Preview.Injection.InputInjector, Windows.UI.Input.Preview, ContentType=WindowsRuntime]
+  [void][Windows.UI.Input.Preview.Injection.InjectedInputGamepadInfo, Windows.UI.Input.Preview, ContentType=WindowsRuntime]
+  [void][Windows.Gaming.Input.GamepadButtons, Windows.Gaming.Input, ContentType=WindowsRuntime]
+  $test = [Windows.UI.Input.Preview.Injection.InputInjector]::TryCreate()
+  if (-not $test) { throw 'InputInjector is not available on this version of Windows' }
+  [Console]::Out.WriteLine('READY'); [Console]::Out.Flush()
+} catch { [Console]::Out.WriteLine('ERR ' + $_.Exception.Message); [Console]::Out.Flush(); exit 1 }
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$pads = @{}
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  try {
+    $p = $line.Split(' ')
+    if ($p[0] -eq 'off') {
+      if ($pads.ContainsKey($p[1])) { $pads[$p[1]].UninitializeGamepadInjection(); $pads.Remove($p[1]) }
+      continue
+    }
+    $id = $p[0]
+    if (-not $pads.ContainsKey($id)) {
+      $inj = [Windows.UI.Input.Preview.Injection.InputInjector]::TryCreate()
+      $inj.InitializeGamepadInjection()
+      $pads[$id] = $inj
+    }
+    $g = New-Object Windows.UI.Input.Preview.Injection.InjectedInputGamepadInfo
+    $g.Buttons = [Windows.Gaming.Input.GamepadButtons][uint32]$p[1]
+    $g.LeftThumbstickX  = [double]::Parse($p[2], $inv)
+    $g.LeftThumbstickY  = [double]::Parse($p[3], $inv)
+    $g.RightThumbstickX = [double]::Parse($p[4], $inv)
+    $g.RightThumbstickY = [double]::Parse($p[5], $inv)
+    $g.LeftTrigger      = [double]::Parse($p[6], $inv)
+    $g.RightTrigger     = [double]::Parse($p[7], $inv)
+    $pads[$id].InjectGamepadInput($g)
+  } catch { [Console]::Error.WriteLine($_.Exception.Message) }
+}
+foreach ($i in $pads.Values) { try { $i.UninitializeGamepadInjection() } catch {} }
+`;
+
+let nativePad = { proc: null, ready: false, error: null };
+let padPreference = 'controller'; // host choice when no ViGEmBus: 'controller' | 'keys'
+const nativeReady = new Promise((resolve) => {
+  if (process.platform !== 'win32' || vigem) return resolve(false);
+  let done = false;
+  const finish = (ok, err) => { if (!done) { done = true; nativePad.ready = ok; nativePad.error = err || null; resolve(ok); } };
+  try {
+    const encoded = Buffer.from(NATIVE_PAD_SCRIPT, 'utf16le').toString('base64');
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    nativePad.proc = proc;
+    let buf = '';
+    proc.stdout.on('data', (d) => {
+      buf += d.toString();
+      if (buf.includes('READY')) finish(true);
+      const m = buf.match(/ERR (.*)/);
+      if (m) finish(false, m[1].trim());
+    });
+    proc.stderr.on('data', (d) => console.warn('[betterdesktop] native pad:', d.toString().trim()));
+    proc.on('error', (e) => finish(false, e.message));
+    proc.on('exit', () => { nativePad.ready = false; nativePad.proc = null; finish(false, 'helper exited'); });
+    setTimeout(() => finish(false, 'helper did not start in time'), 10000);
+  } catch (e) { finish(false, e.message); }
+});
+
+// Gamepad API standard index -> Windows.Gaming.Input.GamepadButtons flag
+const NATIVE_FLAGS = { 9: 1, 8: 2, 0: 4, 1: 8, 2: 16, 3: 32, 12: 64, 13: 128, 14: 256, 15: 512, 4: 1024, 5: 2048, 10: 4096, 11: 8192 };
+const nativeLast = new Set();
+function nativePadSend(key, st) {
+  const proc = nativePad.proc;
+  if (!proc || !nativePad.ready) return false;
+  const id = key.replace(/[^0-9:]/g, '').replace(':', '_');
+  if (st.off) {
+    if (nativeLast.has(id)) { proc.stdin.write(`off ${id}\n`); nativeLast.delete(id); }
+    return true;
+  }
+  const bits = Number(st.b) >>> 0;
+  let flags = 0;
+  for (const [idx, f] of Object.entries(NATIVE_FLAGS)) if (bits & (1 << Number(idx))) flags |= f;
+  const a = Array.isArray(st.a) ? st.a.map(clampAxis) : [0, 0, 0, 0];
+  const n = (v) => (Math.round(v * 1000) / 1000).toFixed(3);
+  const t = (v) => n(Math.min(1, Math.max(0, Number(v) || 0)));
+  // browser: down is +Y; Windows.Gaming.Input: up is +Y
+  proc.stdin.write(`${id} ${flags} ${n(a[0])} ${n(-a[1])} ${n(a[2])} ${n(-a[3])} ${t(st.lt)} ${t(st.rt)}\n`);
+  nativeLast.add(id);
+  return true;
+}
 const MAX_PADS = 4;
 
 let win;
@@ -78,11 +170,32 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 
 // ---------- IPC ----------
 ipcMain.handle('input:capable', () => !!nut);
-ipcMain.handle('pad:capable', () => ({
-  ok: !!vigem || !!nut,
-  mode: vigem ? 'xbox' : nut ? 'keys' : 'none',
-  reason: vigem ? null : nut ? 'No ViGEmBus driver, so the controller acts as keyboard + mouse.' : vigemError,
-}));
+function currentPadMode() {
+  if (vigem) return 'xbox';
+  if (nativePad.ready && padPreference === 'controller') return 'native';
+  if (nut) return 'keys';
+  return 'none';
+}
+ipcMain.handle('pad:capable', async () => {
+  await nativeReady;
+  const mode = currentPadMode();
+  return {
+    ok: mode !== 'none',
+    mode,
+    nativeAvailable: nativePad.ready,
+    reason: mode === 'xbox' ? null
+      : mode === 'native' ? null
+      : mode === 'keys' ? (nativePad.ready ? null : 'Built-in virtual controller unavailable (' + (nativePad.error || 'not Windows') + '), so controllers act as keyboard + mouse.')
+      : vigemError,
+  };
+});
+ipcMain.handle('pad:setPreference', (_e, pref) => {
+  // switching away: unplug any virtual pads / release emulated keys
+  for (const id of [...nativeLast]) nativePadSend(id.replace('_', ':'), { off: true });
+  for (const key of [...emu.keys()]) emulatePad(key, { off: true });
+  padPreference = pref === 'keys' ? 'keys' : 'controller';
+  return currentPadMode();
+});
 
 // ---------- Controller -> keyboard/mouse fallback (works without any driver) ----------
 // Left stick = WASD, D-pad = arrows, right stick = mouse, RT = left click, LT = right click.
@@ -172,7 +285,10 @@ function removePad(key) {
 ipcMain.on('pad:state', (_e, st) => {
   if (!st) return;
   const key = `${st.s}:${st.i}`;
-  if (!vigem) return emulatePad(key, st);
+  if (!vigem) {
+    if (currentPadMode() === 'native' && nativePadSend(key, st)) return;
+    return emulatePad(key, st);
+  }
   if (st.off) return removePad(key);
   const pad = getPad(key);
   if (!pad) return;
@@ -199,9 +315,13 @@ ipcMain.on('pad:state', (_e, st) => {
 ipcMain.on('pad:releaseSession', (_e, s) => {
   for (const key of [...pads.keys()]) if (key.startsWith(`${s}:`)) removePad(key);
   for (const key of [...emu.keys()]) if (key.startsWith(`${s}:`)) emulatePad(key, { off: true });
+  for (const id of [...nativeLast]) if (id.startsWith(`${s}_`)) nativePadSend(id.replace('_', ':'), { off: true });
 });
 
-app.on('before-quit', () => { for (const key of [...pads.keys()]) removePad(key); });
+app.on('before-quit', () => {
+  for (const key of [...pads.keys()]) removePad(key);
+  if (nativePad.proc) { try { nativePad.proc.stdin.end(); } catch {} setTimeout(() => nativePad.proc && nativePad.proc.kill(), 500); }
+});
 
 ipcMain.on('app:attention', () => {
   if (!win) return;

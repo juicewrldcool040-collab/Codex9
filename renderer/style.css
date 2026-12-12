@@ -117,3 +117,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .home-pad.pressing { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,124,255,.25); }
 .pad-indicator.not-sent { border-color: rgba(239,79,95,.5); box-shadow: none; }
 .pad-indicator.not-sent .pad-label { color: #ff9aa4; }
+
+.pad-pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+.pad-pref select { background: #0f1117; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }

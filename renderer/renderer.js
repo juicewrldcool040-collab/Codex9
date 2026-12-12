@@ -34,9 +34,15 @@
     canControl = ok;
     padSupport = pad || padSupport;
     if (!ok) notes.push('Remote control is unavailable on this computer (input module failed to load). Others can still view it.');
-    if (padSupport.mode === 'keys') notes.push('Controllers: no ViGEmBus driver here, so a remote controller will act as keyboard + mouse.');
-    else if (!padSupport.ok && padSupport.reason) notes.push('Controllers: ' + padSupport.reason);
+    if (padSupport.reason) notes.push('Controllers: ' + padSupport.reason);
     $('capNote').textContent = notes.join(' ');
+    show($('padPrefRow'), !!padSupport.nativeAvailable);
+  });
+
+  $('padPref').addEventListener('change', async (e) => {
+    padSupport.mode = await window.betterdesktop.setPadPreference(e.target.value);
+    for (const s of sessions.values()) if (s.conn.open) s.conn.send({ t: 'padmode', mode: padSupport.mode });
+    toast(padSupport.mode === 'native' ? 'Remote controllers now appear as a controller' : 'Remote controllers now act as keyboard + mouse');
   });
 
   // Try to cap bitrate, prefer smoothness over resolution drops, and keep latency low.
@@ -304,6 +310,7 @@
           hostPadMode = msg.padMode || 'xbox';
           if (!hostPadOk && msg.padReason && navigator.getGamepads().some(Boolean)) toast('Controller not forwarded: ' + msg.padReason);
         }
+        if (msg.t === 'padmode') hostPadMode = msg.mode || hostPadMode;
         if (msg.t === 'accepted' || msg.t === 'control') setControlMode(!!msg.control);
       });
       viewConn.on('close', () => { if (viewCall || viewConn) { leave(); viewStatus('Session ended.'); } });

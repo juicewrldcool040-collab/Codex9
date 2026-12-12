@@ -33,6 +33,13 @@
           </div>
           <div class="status"><span class="dot live"></span><span id="hostStatus">Connecting to network…</span></div>
           <ul id="viewerList" class="viewers"></ul>
+          <label id="padPrefRow" class="pad-pref" hidden>
+            <span>Remote controllers act as</span>
+            <select id="padPref">
+              <option value="controller">Controller (no driver needed)</option>
+              <option value="keys">Keyboard + mouse</option>
+            </select>
+          </label>
           <button id="stopHost" class="btn danger">Stop sharing</button>
         </div>
       </article>

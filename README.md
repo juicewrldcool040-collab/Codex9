@@ -39,7 +39,9 @@ The **shared computer** needs two things:
 1. Windows, with the **ViGEmBus** driver installed: https://github.com/nefarius/ViGEmBus/releases. Run the `.exe` installer, then reboot.
 2. The `vigemclient` module compiled into the app. `build-exe.bat` tries to do this automatically. Compiling it needs "Visual Studio Build Tools" with the **Desktop development with C++** workload, plus Python. If those tools are missing, the build still finishes, but without controller support, and the app says so on its home screen.
 
-**No driver? It still works.** If ViGEmBus can't be installed (for example on GeForce NOW or other cloud PCs), the controller is turned into keyboard and mouse presses instead:
+**No driver? Still a real controller.** Without ViGEmBus, BetterDesktop uses a virtual controller built into Windows 10 (version 1809 or newer) and Windows 11, with nothing to install. Games that use Microsoft's newer controller APIs (most Xbox/Microsoft Store and recent PC games) see it as an Xbox controller. Some older games only read XInput and won't see it. For those, the person sharing can set **Remote controllers act as** to **Keyboard + mouse**.
+
+**Keyboard + mouse mode** (also used automatically if the built-in controller can't start):
 
 | Controller | Becomes |
 |---|---|
