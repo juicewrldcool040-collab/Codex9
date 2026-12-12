@@ -485,7 +485,7 @@
     box.classList.toggle('detected', !!gp);
     box.classList.toggle('pressing', !!active);
     $('homePadText').textContent = gp
-      ? `${gp.id.split('(')[0].trim() || 'Controller'} detected` + (active ? ' — input working' : '')
+      ? `${gp.id.split('(')[0].trim() || 'Controller'} detected` + (active ? ' — buttons seen. They only control the OTHER PC, once you connect and are given control.' : '. It controls the other PC once you connect.')
       : 'No controller detected. Plug one in and press any button.';
     const svg = box.querySelector('.pad-svg');
     svg.querySelector('.b-a').classList.toggle('lit', !!(b & 1));

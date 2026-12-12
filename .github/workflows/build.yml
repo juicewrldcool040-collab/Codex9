@@ -18,7 +18,7 @@ jobs:
           node-version: 22
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'   # old gyp in vigemclient needs distutils (removed in 3.12)
       - name: Newest native build tools
         run: npm install -g node-gyp@latest
       - name: Install
