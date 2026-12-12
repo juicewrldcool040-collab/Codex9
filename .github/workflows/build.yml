@@ -1,0 +1,81 @@
+name: Build BetterDesktop
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  windows:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'source'
+    runs-on: windows-latest
+    steps:
+      - name: Get BetterDesktop.zip from the "source" release
+        shell: bash
+        run: |
+          gh release download source -R "$GITHUB_REPOSITORY" -p "*.zip" -D "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src" && unzip -q *.zip
+          cp -r "$RUNNER_TEMP/src/betterdesktop/." "$GITHUB_WORKSPACE/"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - shell: bash
+        run: test -d node_modules/vigemclient && echo "controller module OK" || echo "::warning::controller module failed to compile"
+      - run: npx electron-builder --win nsis portable --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+  android:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'source'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get BetterDesktop.zip from the "source" release
+        run: |
+          gh release download source -R "$GITHUB_REPOSITORY" -p "*.zip" -D "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src" && unzip -q *.zip
+          cp -r "$RUNNER_TEMP/src/betterdesktop/." "$GITHUB_WORKSPACE/"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: |
+          mkdir -p /tmp/peer && cd /tmp/peer && npm init -y >/dev/null && npm install peerjs@^1.5.4 >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          A=android/app/src/main/assets
+          mkdir -p $A/www $A/node_modules/peerjs/dist
+          cp renderer/* $A/www/
+          cp /tmp/peer/node_modules/peerjs/dist/peerjs.min.js $A/node_modules/peerjs/dist/
+      - working-directory: android
+        run: gradle --no-daemon assembleRelease
+      - run: cp android/app/build/outputs/apk/release/app-release.apk BetterDesktop.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: BetterDesktop.apk
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: BetterDesktop download ${{ github.run_number }}
+          make_latest: true
+          body: |
+            PC: BetterDesktop-Portable.exe (runs right away) or BetterDesktop-Setup.exe (installs).
+            Android: BetterDesktop.apk.
+          files: out/*
