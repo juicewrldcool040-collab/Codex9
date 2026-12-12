@@ -15,14 +15,37 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Install (compiles the controller module)
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Newest native build tools
+        run: npm install -g node-gyp@latest
+      - name: Install
         run: npm install
-      - name: Check controller module
+      - name: Build controller module (vigemclient)
         shell: bash
-        run: test -d node_modules/vigemclient && echo "vigemclient OK" || echo "::warning::vigemclient failed to compile - this build will not have real controller support"
+        run: |
+          set +e
+          npm install vigemclient --no-save --foreground-scripts > "$RUNNER_TEMP/vigem.log" 2>&1
+          if [ -f node_modules/vigemclient/build/Release/vigemclient.node ]; then
+            echo "controller module OK"
+          else
+            echo "::warning::vigemclient failed to compile"
+            grep -iE "error|gyp ERR|MSB|fatal" "$RUNNER_TEMP/vigem.log" | head -20 | while IFS= read -r l; do echo "::warning::VIGEM: ${l:0:300}"; done
+            tail -8 "$RUNNER_TEMP/vigem.log" | while IFS= read -r l; do echo "::warning::VIGEM-TAIL: ${l:0:300}"; done
+          fi
+      - name: Rebuild controller module for Electron
+        shell: bash
+        run: |
+          set +e
+          if [ -d node_modules/vigemclient ]; then
+            npx --yes @electron/rebuild -f -w vigemclient > "$RUNNER_TEMP/rebuild.log" 2>&1 \
+              && echo "electron rebuild OK" \
+              || (echo "::warning::electron rebuild failed"; tail -12 "$RUNNER_TEMP/rebuild.log" | while IFS= read -r l; do echo "::warning::REBUILD: ${l:0:300}"; done)
+          fi
       - name: Build .exe
-        run: npx electron-builder --win nsis portable --publish never
+        run: npx electron-builder --win nsis portable --publish never -c.npmRebuild=false
       - uses: actions/upload-artifact@v4
         with:
           name: windows
