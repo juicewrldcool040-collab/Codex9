@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; media-src 'self' blob: mediastream:; img-src 'self' data:" />
   <title>BetterDesktop</title>
@@ -36,8 +37,8 @@
           <label id="padPrefRow" class="pad-pref" hidden>
             <span>Remote controllers act as</span>
             <select id="padPref">
-              <option value="controller">Controller (no driver needed)</option>
-              <option value="keys">Keyboard + mouse</option>
+              <option value="keys">Keyboard + mouse (works in most games)</option>
+              <option value="controller">Built-in controller (few games see it)</option>
             </select>
           </label>
           <button id="stopHost" class="btn danger">Stop sharing</button>
@@ -59,12 +60,20 @@
       <svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg>
       <span id="homePadText">No controller detected. Plug one in and press any button.</span>
     </div>
+    <div id="driverBox" class="driver-box" hidden>
+      <div>
+        <strong>Want remote controllers to show up as a real Xbox controller?</strong>
+        <p class="muted">Install the free ViGEmBus driver on this PC (needs admin), then restart BetterDesktop. Games will see a real plugged-in controller, with the connect sound.</p>
+      </div>
+      <button id="driverBtn" class="btn">Install controller driver</button>
+    </div>
     <footer class="muted small-text" id="capNote"></footer>
   </main>
 
   <!-- VIEWER -->
   <main id="viewer" class="screen" hidden>
     <video id="remoteVideo" autoplay playsinline tabindex="0"></video>
+    <input id="mobileKb" class="mobile-kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
     <div id="padIndicator" class="pad-indicator" aria-live="polite">
       <svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg>
       <span id="padIndicatorLabel" class="pad-label">Controller</span>
@@ -73,6 +82,7 @@
       <span id="stats" class="stats">—</span>
       <span id="modeBadge" class="badge">View only</span>
       <span id="padBadge" class="badge on pad-badge" hidden><svg class="pad-svg" viewBox="0 0 64 40" aria-hidden="true"><path class="pad-body" d="M18 4h28c7 0 12 4 14 11l3 13c1 6-3 10-8 10-4 0-6-2-9-6l-2-3H20l-2 3c-3 4-5 6-9 6-5 0-9-4-8-10l3-13C6 8 11 4 18 4z"/><path class="pad-dpad" d="M15 14h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/><circle class="pad-btn b-y" cx="47" cy="13" r="2.6"/><circle class="pad-btn b-x" cx="42" cy="18" r="2.6"/><circle class="pad-btn b-b" cx="52" cy="18" r="2.6"/><circle class="pad-btn b-a" cx="47" cy="23" r="2.6"/></svg><span id="padBadgeText">Controller</span></span>
+      <button id="kbBtn" class="btn ghost small" hidden>Keyboard</button>
       <button id="fsBtn" class="btn ghost small">Fullscreen</button>
       <button id="disconnectBtn" class="btn danger small">Disconnect</button>
     </div>
@@ -97,6 +107,7 @@
   <div id="toast" class="toast" hidden></div>
 
   <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>
+  <script src="web-shim.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

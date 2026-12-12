@@ -1,5 +1,5 @@
 // BetterDesktop — main process: window, screen capture, and OS input injection.
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 
@@ -76,7 +76,7 @@ foreach ($i in $pads.Values) { try { $i.UninitializeGamepadInjection() } catch {
 `;
 
 let nativePad = { proc: null, ready: false, error: null };
-let padPreference = 'controller'; // host choice when no ViGEmBus: 'controller' | 'keys'
+let padPreference = 'keys'; // host choice when no ViGEmBus: 'keys' (works in most games) | 'controller' (built-in, few games see it)
 const nativeReady = new Promise((resolve) => {
   if (process.platform !== 'win32' || vigem) return resolve(false);
   let done = false;
@@ -183,12 +183,14 @@ ipcMain.handle('pad:capable', async () => {
     ok: mode !== 'none',
     mode,
     nativeAvailable: nativePad.ready,
+    driverMissing: process.platform === 'win32' && !vigem,
     reason: mode === 'xbox' ? null
       : mode === 'native' ? null
-      : mode === 'keys' ? (nativePad.ready ? null : 'Built-in virtual controller unavailable (' + (nativePad.error || 'not Windows') + '), so controllers act as keyboard + mouse.')
+      : mode === 'keys' ? 'No controller driver on this PC, so remote controllers act as keyboard + mouse.'
       : vigemError,
   };
 });
+ipcMain.handle('pad:openDriverPage', () => shell.openExternal('https://github.com/nefarius/ViGEmBus/releases/latest'));
 ipcMain.handle('pad:setPreference', (_e, pref) => {
   // switching away: unplug any virtual pads / release emulated keys
   for (const id of [...nativeLast]) nativePadSend(id.replace('_', ':'), { off: true });

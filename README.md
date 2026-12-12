@@ -1,5 +1,7 @@
 # BetterDesktop — peer-to-peer remote desktop
 
+**Downloads:** see this repo's **Releases** page for the ready-made `.exe` (Windows) and `.apk` (Android), built automatically by GitHub.
+
 A Parsec-style app: share your screen with a 9-digit code, and the other person can watch or control your computer. Video goes **directly between the two computers** over WebRTC (H.264/VP8/VP9, up to 60 fps). Nothing is relayed through a server of yours.
 
 Install BetterDesktop on **both** computers.
@@ -88,3 +90,12 @@ The viewer side works on any OS. Without the driver, mouse and keyboard still wo
 ## Safety
 
 The host must approve each connection, and control is opt-in per viewer. Only share your code with people you trust, because anyone you allow control can do anything you can do on your computer.
+
+## Android app
+
+The Android app (`android/`) is a **viewer**: it connects to a PC that is sharing with BetterDesktop and controls it.
+- Drag to move the mouse, tap to click, two-finger tap to right-click, two-finger drag to scroll.
+- **Keyboard** button opens your phone keyboard.
+- A Bluetooth/USB controller connected to the phone is sent to the PC like on desktop (if your phone's WebView supports controllers).
+
+It is built automatically by GitHub Actions. To build it yourself, copy `renderer/*` into `android/app/src/main/assets/www/` and `peerjs.min.js` into `android/app/src/main/assets/node_modules/peerjs/dist/`, then run `gradle assembleRelease` in `android/`.

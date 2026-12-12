@@ -27,6 +27,14 @@
     show($('viewer'), name === 'viewer');
   }
 
+  const VIEW_ONLY_APP = ['android', 'web'].includes(window.betterdesktop.platform);
+  if (VIEW_ONLY_APP) {
+    document.body.classList.add('mobile');
+    const hostCard = $('startHost').closest('.card');
+    if (hostCard) hostCard.hidden = true;
+  }
+  $('driverBtn').onclick = () => window.betterdesktop.openDriverPage();
+
   let canControl = false;
   let padSupport = { ok: false, mode: 'none', reason: '' };
   const notes = [];
@@ -35,7 +43,9 @@
     padSupport = pad || padSupport;
     if (!ok) notes.push('Remote control is unavailable on this computer (input module failed to load). Others can still view it.');
     if (padSupport.reason) notes.push('Controllers: ' + padSupport.reason);
+    if (VIEW_ONLY_APP) notes.length = 0;
     $('capNote').textContent = notes.join(' ');
+    show($('driverBox'), !!padSupport.driverMissing);
     show($('padPrefRow'), !!padSupport.nativeAvailable);
   });
 
@@ -524,6 +534,72 @@
     toast(`Controller connected: ${e.gamepad.id.split('(')[0].trim()}`);
   });
   window.addEventListener('gamepaddisconnected', () => toast('Controller disconnected'));
+
+  // ---------- Touch (phone/tablet): drag = move, tap = click, 2-finger tap = right click, 2-finger drag = scroll ----------
+  let touch = null;
+  video.addEventListener('touchstart', (e) => {
+    if (!controlOn) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    if (e.touches.length >= 2) {
+      if (touch) { touch.two = true; touch.lastY = e.touches[0].clientY; touch.lastX = e.touches[0].clientX; }
+      return;
+    }
+    touch = { x0: t.clientX, y0: t.clientY, moved: false, two: false, scrolled: false };
+    const p = norm(t);
+    if (p) sendInput({ t: 'move', ...p });
+  }, { passive: false });
+  video.addEventListener('touchmove', (e) => {
+    if (!controlOn || !touch) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    if (touch.two && e.touches.length >= 2) {
+      const dy = (touch.lastY - t.clientY) * 4, dx = (touch.lastX - t.clientX) * 4;
+      if (Math.abs(dy) > 8 || Math.abs(dx) > 8) {
+        sendInput({ t: 'wheel', dx, dy });
+        touch.lastY = t.clientY; touch.lastX = t.clientX; touch.scrolled = true;
+      }
+      return;
+    }
+    if (Math.hypot(t.clientX - touch.x0, t.clientY - touch.y0) > 10) touch.moved = true;
+    const p = norm(t);
+    if (p) sendInput({ t: 'move', ...p });
+  }, { passive: false });
+  video.addEventListener('touchend', (e) => {
+    if (!controlOn || !touch || e.touches.length > 0) return;
+    e.preventDefault();
+    if (touch.two && !touch.scrolled) { sendInput({ t: 'down', b: 2 }); sendInput({ t: 'up', b: 2 }); }
+    else if (!touch.two && !touch.moved) { sendInput({ t: 'down', b: 0 }); sendInput({ t: 'up', b: 0 }); }
+    touch = null;
+  }, { passive: false });
+
+  // ---------- On-screen keyboard for phones ----------
+  if (VIEW_ONLY_APP) show($('kbBtn'));
+  $('kbBtn').onclick = () => { const k = $('mobileKb'); k.value = ''; k.focus(); };
+  const SYM = { ' ': 'Space', '.': 'Period', ',': 'Comma', '-': 'Minus', '/': 'Slash', ';': 'Semicolon', "'": 'Quote', '=': 'Equal' };
+  function tapKey(code, shift) {
+    if (shift) sendInput({ t: 'kdown', code: 'ShiftLeft' });
+    sendInput({ t: 'kdown', code }); sendInput({ t: 'kup', code });
+    if (shift) sendInput({ t: 'kup', code: 'ShiftLeft' });
+  }
+  $('mobileKb').addEventListener('input', (e) => {
+    if (!controlOn) return;
+    if (e.inputType === 'deleteContentBackward') tapKey('Backspace');
+    else if (e.data) {
+      for (const ch of e.data) {
+        if (/[a-z]/.test(ch)) tapKey('Key' + ch.toUpperCase());
+        else if (/[A-Z]/.test(ch)) tapKey('Key' + ch, true);
+        else if (/[0-9]/.test(ch)) tapKey('Digit' + ch);
+        else if (SYM[ch]) tapKey(SYM[ch]);
+      }
+    }
+    e.target.value = ' '; // keep something to delete so Backspace keeps firing
+  });
+  $('mobileKb').addEventListener('keydown', (e) => {
+    if (!controlOn) return;
+    if (e.key === 'Enter') { e.preventDefault(); tapKey('Enter'); }
+    if (e.key === 'Backspace' && e.target.value === '') tapKey('Backspace');
+  });
 
   // Toolbar
   $('disconnectBtn').onclick = () => { leave(); viewStatus('Disconnected.'); };

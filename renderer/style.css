@@ -120,3 +120,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 .pad-pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
 .pad-pref select { background: #0f1117; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+
+.driver-box { display: flex; align-items: center; gap: 16px; max-width: 780px; padding: 14px 18px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+.driver-box p { margin: 4px 0 0; font-size: 13px; }
+.driver-box .btn { flex: none; }
+.mobile-kb { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
+body.mobile .cards { grid-template-columns: minmax(280px, 420px); }
+body.mobile #home { overflow-y: auto; justify-content: flex-start; padding-top: 48px; }
+@media (pointer: coarse) {
+  .toolbar { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; top: 8px; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+  .stats { min-width: 0; }
+  #remoteVideo { touch-action: none; }
+}
