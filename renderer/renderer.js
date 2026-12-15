@@ -219,12 +219,12 @@
       name.textContent = id.slice(0, 8);
       const tog = document.createElement('button');
       tog.className = 'btn small ' + (s.control ? 'primary' : 'ghost');
-      tog.textContent = s.control ? 'Control: on' : 'Control: off';
+      tog.textContent = s.control ? 'Can control' : 'Watching only';
       tog.disabled = !canControl;
       tog.onclick = () => setControl(id, !s.control);
       const kick = document.createElement('button');
       kick.className = 'btn small danger';
-      kick.textContent = 'Kick';
+      kick.textContent = 'Remove';
       kick.onclick = () => endSession(id);
       const icon = $('padIconTpl').content.firstElementChild.cloneNode(true);
       icon.title = 'Using a controller';
@@ -260,6 +260,20 @@
       $('denyBtn').onclick = () => done('deny');
       $('viewOnlyBtn').onclick = () => done('view');
       $('controlBtn').onclick = () => done('control');
+      // Answer with a controller: A = control, X = watch, B = deny (waits for buttons to be released first)
+      let armed = false;
+      const pollAnswer = () => {
+        if ($('modal').hidden) return;
+        const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+        const down = (i) => pads.some((g) => g.buttons[i] && g.buttons[i].pressed);
+        const any = down(0) || down(1) || down(2);
+        if (!armed) { if (!any) armed = true; }
+        else if (down(0) && canControl) return done('control');
+        else if (down(2)) return done('view');
+        else if (down(1)) return done('deny');
+        requestAnimationFrame(pollAnswer);
+      };
+      requestAnimationFrame(pollAnswer);
     }));
     approvalChain = p.catch(() => {});
     return p;
@@ -373,7 +387,7 @@
   function setControlMode(on) {
     if (!on) releaseLocalPads();
     controlOn = on;
-    $('modeBadge').textContent = on ? 'Control' : 'View only';
+    $('modeBadge').textContent = on ? 'Controlling' : 'Watching';
     $('modeBadge').classList.toggle('on', on);
     video.classList.toggle('controlling', on);
   }
@@ -484,9 +498,9 @@
     const box = $('homePad');
     box.classList.toggle('detected', !!gp);
     box.classList.toggle('pressing', !!active);
-    $('homePadText').textContent = gp
-      ? `${gp.id.split('(')[0].trim() || 'Controller'} detected` + (active ? ' — buttons seen. They only control the OTHER PC, once you connect and are given control.' : '. It controls the other PC once you connect.')
-      : 'No controller detected. Plug one in and press any button.';
+    const padName = gp ? (gp.id.split('(')[0].trim() || 'Controller') : '';
+    $('homePadText').textContent = gp ? `${padName} ready for the PC you connect to` : 'No controller found. Plug one in and press a button.';
+    box.title = gp ? 'Your controller is sent to the other PC during a session where you have control.' : '';
     const svg = box.querySelector('.pad-svg');
     svg.querySelector('.b-a').classList.toggle('lit', !!(b & 1));
     svg.querySelector('.b-b').classList.toggle('lit', !!(b & 2));
