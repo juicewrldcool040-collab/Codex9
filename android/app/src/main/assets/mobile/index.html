@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; media-src 'self' blob: mediastream:; img-src 'self' data:" />
+  <title>BetterDesktop</title>
+  <link rel="stylesheet" href="glass.css" />
+</head>
+<body>
+  <!-- Moving colour field behind the glass -->
+  <div class="aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+
+  <!-- ================= HOME ================= -->
+  <main id="home" class="screen home">
+    <header class="top">
+      <div class="brand"><span class="logo glass-chip"><i></i><i></i><i></i><i></i></span><span>BetterDesktop</span></div>
+      <button id="openSettings" class="glass-btn round" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </header>
+
+    <section class="glass panel connect">
+      <h1>Connect to a PC</h1>
+      <p class="sub">Enter the 9-digit code shown on the PC you want to use.</p>
+
+      <div id="codeBoxes" class="code-boxes" aria-hidden="true">
+        <span></span><span></span><span></span><b></b><span></span><span></span><span></span><b></b><span></span><span></span><span></span>
+      </div>
+      <input id="codeInput" class="code-hidden" inputmode="numeric" autocomplete="off" maxlength="9" aria-label="9-digit code" />
+
+      <div class="keypad" id="keypad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button data-k="paste" class="k-soft">Paste</button><button>0</button><button data-k="del" class="k-soft" aria-label="Delete">⌫</button>
+      </div>
+
+      <button id="connectBtn" class="liquid-cta" disabled><span>Connect</span></button>
+      <div id="status" class="status" hidden><span class="spinner"></span><span id="statusText"></span></div>
+    </section>
+
+    <section id="recentWrap" class="glass panel recent" hidden>
+      <div class="row-head"><h2>Recent PCs</h2><button id="clearRecent" class="text-btn">Clear</button></div>
+      <ul id="recentList"></ul>
+    </section>
+
+    <p class="foot">On the PC: open BetterDesktop → <b>Start sharing</b>. The PC owner approves every connection.</p>
+  </main>
+
+  <!-- ================= VIEWER ================= -->
+  <main id="viewer" class="screen viewer" hidden>
+    <video id="remoteVideo" autoplay playsinline></video>
+    <div id="cursor" class="cursor" hidden></div>
+    <input id="kb" class="kb-hidden" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+
+    <div id="hud" class="glass hud" hidden><span id="hudText">—</span></div>
+    <div id="modePill" class="glass pill mode">Watching</div>
+
+    <nav id="dock" class="glass dock">
+      <button data-a="kb" aria-label="Keyboard"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span>Keys</span></button>
+      <button data-a="rclick" aria-label="Right click"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 2v8M12 10h6"/></svg><span>Right</span></button>
+      <button data-a="touch" aria-label="Touch mode"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 1 1 4 0v5m0 0V4a2 2 0 1 1 4 0v8m-8-1a2 2 0 1 0-4 0v3a8 8 0 0 0 16 0v-2a2 2 0 1 0-4 0"/></svg><span id="touchLabel">Trackpad</span></button>
+      <button data-a="esc" aria-label="Escape"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/></svg><span>Esc</span></button>
+      <button data-a="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Settings</span></button>
+      <button data-a="leave" class="danger" aria-label="Disconnect"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg><span>Leave</span></button>
+    </nav>
+    <button id="dockHandle" class="glass dock-handle" aria-label="Show controls"><i></i></button>
+  </main>
+
+  <!-- ================= SETTINGS SHEET ================= -->
+  <div id="sheetScrim" class="scrim" hidden></div>
+  <section id="sheet" class="glass sheet" aria-label="Settings" hidden>
+    <div class="grab"></div>
+    <div class="row-head"><h2>Settings</h2><button id="closeSettings" class="text-btn">Done</button></div>
+    <div class="sheet-body">
+
+      <h3>Stream</h3>
+      <div class="group glass-inset">
+        <div class="setting"><div><b>Frame rate</b><small>Higher is smoother, uses more data</small></div>
+          <div class="seg" data-key="fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="90">90</button><button data-v="120">120</button></div></div>
+        <div class="setting"><div><b>Resolution</b><small>Lower helps on slow Wi-Fi or mobile data</small></div>
+          <div class="seg" data-key="res"><button data-v="0">Native</button><button data-v="1080">1080p</button><button data-v="720">720p</button><button data-v="480">480p</button></div></div>
+        <div class="setting col"><div><b>Max bitrate</b><small id="bitrateVal">15 Mbps</small></div>
+          <input type="range" class="glass-range" data-key="mbps" min="2" max="50" step="1" /></div>
+        <div class="setting"><div><b>Prefer</b><small>What to keep when the connection struggles</small></div>
+          <div class="seg" data-key="prefer"><button data-v="smooth">Smoothness</button><button data-v="sharp">Sharpness</button></div></div>
+        <div class="setting"><div><b>Low-latency mode</b><small>Smallest buffer; may stutter on weak networks</small></div>
+          <label class="switch"><input type="checkbox" data-key="lowLatency" /><i></i></label></div>
+        <div class="setting"><div><b>Play PC audio</b></div>
+          <label class="switch"><input type="checkbox" data-key="audio" /><i></i></label></div>
+      </div>
+
+      <h3>Display</h3>
+      <div class="group glass-inset">
+        <div class="setting"><div><b>Picture</b></div>
+          <div class="seg" data-key="fit"><button data-v="contain">Fit</button><button data-v="cover">Fill</button><button data-v="fill">Stretch</button></div></div>
+        <div class="setting"><div><b>Show stats</b><small>Frame rate, bitrate, ping</small></div>
+          <label class="switch"><input type="checkbox" data-key="stats" /><i></i></label></div>
+        <div class="setting"><div><b>Auto-hide controls</b></div>
+          <label class="switch"><input type="checkbox" data-key="autoHide" /><i></i></label></div>
+      </div>
+
+      <h3>Input</h3>
+      <div class="group glass-inset">
+        <div class="setting"><div><b>Touch mode</b><small>Trackpad moves a cursor; Direct clicks where you tap</small></div>
+          <div class="seg" data-key="touch"><button data-v="trackpad">Trackpad</button><button data-v="direct">Direct</button></div></div>
+        <div class="setting col"><div><b>Cursor speed</b><small id="sensVal">1.5×</small></div>
+          <input type="range" class="glass-range" data-key="sens" min="0.5" max="4" step="0.1" /></div>
+        <div class="setting col"><div><b>Scroll speed</b><small id="scrollVal">4×</small></div>
+          <input type="range" class="glass-range" data-key="scroll" min="1" max="10" step="1" /></div>
+        <div class="setting"><div><b>Send controllers</b><small>Bluetooth/USB pads on this phone go to the PC</small></div>
+          <label class="switch"><input type="checkbox" data-key="pads" /><i></i></label></div>
+        <div class="setting"><div><b>Vibration</b><small>Small buzz on clicks</small></div>
+          <label class="switch"><input type="checkbox" data-key="haptics" /><i></i></label></div>
+      </div>
+
+      <h3>Look</h3>
+      <div class="group glass-inset">
+        <div class="setting col"><div><b>Glass blur</b><small id="blurVal">28 px</small></div>
+          <input type="range" class="glass-range" data-key="blur" min="0" max="60" step="2" /></div>
+        <div class="setting"><div><b>Moving background</b></div>
+          <label class="switch"><input type="checkbox" data-key="aurora" /><i></i></label></div>
+        <div class="setting"><div><b>Tint</b></div>
+          <div class="swatches" data-key="tint"><button data-v="ocean"></button><button data-v="sunset"></button><button data-v="mint"></button><button data-v="mono"></button></div></div>
+      </div>
+
+      <button id="resetSettings" class="text-btn reset">Reset to defaults</button>
+      <p class="fine">Frame rate, resolution and bitrate are applied by the PC. They need BetterDesktop build with "stream settings" support on the PC (the same release as this app).</p>
+    </div>
+  </section>
+
+  <div id="toast" class="glass toast" hidden></div>
+
+  <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

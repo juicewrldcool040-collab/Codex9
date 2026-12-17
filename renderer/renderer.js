@@ -56,21 +56,56 @@
   });
 
   // Try to cap bitrate, prefer smoothness over resolution drops, and keep latency low.
-  function tuneSender(pc) {
+  // A phone viewer can ask for its own frame rate / resolution / bitrate ({ t: 'quality' }).
+  function senderParams(s, track) {
+    const q = (s && s.quality) || {};
+    const p = { maxBitrate: MAX_BITRATE, maxFramerate: 60, scale: 1, pref: 'maintain-framerate' };
+    if (q.mbps) p.maxBitrate = q.mbps * 1_000_000;
+    if (q.fps) p.maxFramerate = q.fps;
+    if (q.prefer === 'sharp') p.pref = 'maintain-resolution';
+    const h = track && track.getSettings ? track.getSettings().height : 0;
+    if (q.res && h && h > q.res) p.scale = h / q.res;
+    return p;
+  }
+  function tuneSender(pc, s) {
     if (!pc) return;
     const apply = () => {
-      pc.getSenders().forEach((s) => {
-        if (!s.track || s.track.kind !== 'video') return;
-        const p = s.getParameters();
+      pc.getSenders().forEach((snd) => {
+        if (!snd.track || snd.track.kind !== 'video') return;
+        const v = senderParams(s, snd.track);
+        const p = snd.getParameters();
         if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-        p.encodings[0].maxBitrate = MAX_BITRATE;
-        p.encodings[0].maxFramerate = 60;
-        p.degradationPreference = 'maintain-framerate';
-        s.setParameters(p).catch(() => {});
+        p.encodings[0].maxBitrate = v.maxBitrate;
+        p.encodings[0].maxFramerate = v.maxFramerate;
+        p.encodings[0].scaleResolutionDownBy = v.scale;
+        p.degradationPreference = v.pref;
+        snd.setParameters(p).catch(() => {});
       });
     };
     if (pc.connectionState === 'connected') apply();
     else pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') apply(); });
+  }
+
+  // Raise the capture rate if any viewer wants more than 60 fps (the monitor is the real limit).
+  let captureFps = 60;
+  function ensureCaptureFps(fps) {
+    const vt = localStream && localStream.getVideoTracks()[0];
+    if (!vt || fps <= captureFps) return;
+    captureFps = fps;
+    vt.applyConstraints({ frameRate: { ideal: fps, max: fps } }).catch(() => {});
+  }
+
+  function applyQuality(s, msg) {
+    const n = (v, lo, hi) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0; };
+    s.quality = {
+      fps: n(msg.fps, 10, 144) || 60,
+      mbps: n(msg.mbps, 1, 80) || MAX_BITRATE / 1_000_000,
+      res: [0, 1440, 1080, 720, 480, 360].includes(Number(msg.res)) ? Number(msg.res) : 0,
+      prefer: msg.prefer === 'sharp' ? 'sharp' : 'smooth',
+    };
+    ensureCaptureFps(s.quality.fps);
+    if (s.call) tuneSender(s.call.peerConnection, s);
+    s.conn.send({ t: 'quality-ok', fps: s.quality.fps, mbps: s.quality.mbps, res: s.quality.res });
   }
 
   // =====================================================================
@@ -150,9 +185,10 @@
       conn.send({ t: 'accepted', control: s.control, pad: padSupport.ok, padMode: padSupport.mode, padReason: padSupport.reason });
 
       s.call = hostPeer.call(conn.peer, localStream);
-      tuneSender(s.call.peerConnection);
+      tuneSender(s.call.peerConnection, s);
 
       conn.on('data', (msg) => {
+        if (msg && typeof msg === 'object' && msg.t === 'quality') return applyQuality(s, msg);
         if (!s.control || !msg || typeof msg !== 'object') return;
         if (msg.t === 'pad') {
           if (!padSupport.ok) return;
@@ -244,6 +280,7 @@
     for (const id of [...sessions.keys()]) endSession(id);
     if (hostPeer) { hostPeer.destroy(); hostPeer = null; }
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    captureFps = 60;
     show($('hostActive'), false);
     show($('hostIdle'));
     $('startHost').disabled = false;

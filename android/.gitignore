@@ -1,5 +1,6 @@
 build/
 .gradle/
 app/build/
-app/src/main/assets/
+app/src/main/assets/*
+!app/src/main/assets/mobile/
 local.properties

@@ -93,9 +93,11 @@ The host must approve each connection, and control is opt-in per viewer. Only sh
 
 ## Android app
 
-The Android app (`android/`) is a **viewer**: it connects to a PC that is sharing with BetterDesktop and controls it.
-- Drag to move the mouse, tap to click, two-finger tap to right-click, two-finger drag to scroll.
-- **Keyboard** button opens your phone keyboard.
+The Android app (`android/`, screens in `android/app/src/main/assets/mobile/`) is a liquid-glass **viewer**: type the PC's 9-digit code to connect and control it.
+- **Trackpad mode** (drag moves a cursor) or **Direct mode** (tap where you want to click). Tap = click, hold = drag, two-finger tap = right-click, two-finger drag = scroll, three-finger tap = keyboard.
+- **Settings:** frame rate (30/60/90/120), resolution (native/1080p/720p/480p), max bitrate, smoothness vs sharpness, low-latency mode, audio, picture fit, stats, cursor and scroll speed, controller forwarding, vibration, glass blur, background and tint.
+- Frame rate, resolution and bitrate are applied by the PC, so the PC needs this same release. Above 60 fps also needs a high-refresh monitor on the PC.
+- Recent PCs are remembered for one-tap reconnect.
 - A Bluetooth/USB controller connected to the phone is sent to the PC like on desktop (if your phone's WebView supports controllers).
 
 It is built automatically by GitHub Actions. To build it yourself, copy `renderer/*` into `android/app/src/main/assets/www/` and `peerjs.min.js` into `android/app/src/main/assets/node_modules/peerjs/dist/`, then run `gradle assembleRelease` in `android/`.
