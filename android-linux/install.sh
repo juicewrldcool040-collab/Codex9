@@ -12,7 +12,6 @@
 # =====================================================================
 
 DISTRO="debian"
-ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"
 CONF="$HOME/.linux-desktop.conf"
 LOG="$HOME/linux-desktop-install.log"
 
@@ -109,7 +108,7 @@ setup_termux() {
 # ---------- step 2: debian ----------
 setup_distro() {
   step "3/6  Installing Debian (download ~200 MB)"
-  if [ -d "$ROOTFS/usr" ]; then
+  if proot-distro login "$DISTRO" -- true >/dev/null 2>&1; then
     ok "Debian already installed, reusing it"
   else
     run proot-distro install "$DISTRO" || die "Debian download failed"
@@ -125,7 +124,9 @@ setup_desktop() {
   [ "$EXTRAS" = 1 ] && EXTRA_PKGS="libreoffice vlc gimp"
 
   # Write the inner setup script straight into the Debian filesystem
-  cat > "$ROOTFS/root/setup.sh" <<EOF
+  SETUP="$PREFIX/tmp/linux-setup.sh"
+  mkdir -p "$PREFIX/tmp"
+  cat > "$SETUP" <<EOF
 #!/bin/bash
 set -e
 export DEBIAN_FRONTEND=noninteractive
@@ -208,11 +209,12 @@ done
 chown -R \$LUSER:\$LUSER \$H
 apt-get clean
 EOF
-  chmod +x "$ROOTFS/root/setup.sh"
+  chmod +x "$SETUP"
 
-  run proot-distro login "$DISTRO" -- /bin/bash /root/setup.sh \
+  # --shared-tmp maps Termux's tmp folder to /tmp inside Debian
+  run proot-distro login "$DISTRO" --shared-tmp -- /bin/bash /tmp/linux-setup.sh \
     || die "Desktop install failed"
-  rm -f "$ROOTFS/root/setup.sh"
+  rm -f "$SETUP"
   ok "$DE desktop installed"
 }
 
@@ -308,9 +310,10 @@ EOF
 setup_storage() {
   step "6/6  Linking phone storage"
   if [ -d "$HOME/storage/shared" ]; then
-    mkdir -p "$ROOTFS/home/$LUSER"
-    ln -sfn /storage/emulated/0 "$ROOTFS/home/$LUSER/Phone" 2>/dev/null
-    ok "Phone files appear as ~/Phone inside Linux"
+    run proot-distro login "$DISTRO" -- /bin/bash -c \
+      "ln -sfn /storage/emulated/0 /home/$LUSER/Phone && chown -h $LUSER:$LUSER /home/$LUSER/Phone" \
+      && ok "Phone files appear as ~/Phone inside Linux" \
+      || warn "Couldn't link phone storage (not critical)"
   else
     warn "Run 'termux-setup-storage' later to share phone files"
   fi
