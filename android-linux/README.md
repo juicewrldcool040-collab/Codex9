@@ -15,3 +15,10 @@ pkg install -y curl && bash <(curl -sL https://raw.githubusercontent.com/juicewr
 - `stoplinux` – stop it
 - `linux-shell` – terminal-only Linux
 - `linux-uninstall` – remove everything
+
+## Steam (experimental)
+Run in Termux after the desktop is installed:
+```
+curl -sL https://raw.githubusercontent.com/juicewrldcool040-collab/Codex9/main/android-linux/install-steam -o $PREFIX/bin/install-steam && chmod +x $PREFIX/bin/install-steam && install-steam
+```
+The Steam app should open; most games will not run well (no real GPU, no sandbox support in proot).
