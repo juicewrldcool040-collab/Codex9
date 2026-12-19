@@ -1,0 +1,43 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Android Linux Desktop launcher v2.1
+source "$HOME/.linux-desktop.conf"
+[ "$1" = "--nogpu" ] && GPU=0
+[ "$1" = "--gpu" ] && GPU=1
+
+stoplinux --quiet
+termux-wake-lock 2>/dev/null
+LOGF="$HOME/linux-desktop-session.log"
+
+echo "Starting sound..."
+pulseaudio --start --exit-idle-time=-1 \
+  --load="module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1" 2>/dev/null
+
+GPU_ENV="LIBGL_ALWAYS_SOFTWARE=1"
+if [ "$GPU" = 1 ] && command -v virgl_test_server_android >/dev/null; then
+  echo "Starting GPU..."
+  virgl_test_server_android >/dev/null 2>&1 &
+  GPU_ENV="GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.0"
+fi
+
+# KDE-specific fixes: no compositing, no wallet/baloo nags
+DE_ENV=""
+if [ "$DE" = "kde" ]; then
+  DE_ENV="KWIN_COMPOSE=N KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=xcb"
+fi
+
+echo "Starting display..."
+export XDG_RUNTIME_DIR="$TMPDIR"
+termux-x11 :0 -ac >/dev/null 2>&1 &
+sleep 3
+am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity >/dev/null 2>&1
+sleep 1
+
+echo "Starting $DE... (first start can take 1-2 min, log: $LOGF)"
+proot-distro login debian --shared-tmp --no-sysvipc -- /bin/bash -c "
+  RT=/tmp/runtime-$LUSER
+  mkdir -p \$RT && chown $LUSER:$LUSER \$RT && chmod 700 \$RT
+  su - $LUSER -c 'env DISPLAY=:0 PULSE_SERVER=127.0.0.1 XDG_RUNTIME_DIR='\$RT' $GPU_ENV $DE_ENV dbus-launch --exit-with-session $DE_START'
+" 2>&1 | tee "$LOGF"
+
+stoplinux --quiet
+echo "Desktop closed."

@@ -230,39 +230,9 @@ GPU=$GPU
 EOF
 
   # ----- startlinux -----
-  cat > "$PREFIX/bin/startlinux" <<'EOF'
-#!/data/data/com.termux/files/usr/bin/bash
-source "$HOME/.linux-desktop.conf"
-[ "$1" = "--nogpu" ] && GPU=0
-
-stoplinux --quiet
-termux-wake-lock 2>/dev/null
-
-echo "Starting sound..."
-pulseaudio --start --exit-idle-time=-1 \
-  --load="module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1" 2>/dev/null
-
-GPU_ENV=""
-if [ "$GPU" = 1 ] && command -v virgl_test_server_android >/dev/null; then
-  echo "Starting GPU..."
-  virgl_test_server_android >/dev/null 2>&1 &
-  GPU_ENV="GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.0"
-fi
-
-echo "Starting display..."
-export XDG_RUNTIME_DIR="$TMPDIR"
-termux-x11 :0 -ac >/dev/null 2>&1 &
-sleep 3
-am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity >/dev/null 2>&1
-sleep 1
-
-echo "Starting $DE... (switch to the Termux:X11 app)"
-proot-distro login debian --shared-tmp --no-sysvipc -- /bin/bash -c \
-  "su - $LUSER -c 'env DISPLAY=:0 PULSE_SERVER=127.0.0.1 XDG_RUNTIME_DIR=/tmp $GPU_ENV dbus-launch --exit-with-session $DE_START'"
-
-stoplinux --quiet
-echo "Desktop closed."
-EOF
+  cp "$(dirname "$0")/startlinux" "$PREFIX/bin/startlinux" 2>/dev/null || \
+    curl -sL "https://raw.githubusercontent.com/juicewrldcool040-collab/Codex9/main/android-linux/startlinux" -o "$PREFIX/bin/startlinux" \
+    || die "Couldn't get startlinux"
 
   # ----- stoplinux -----
   cat > "$PREFIX/bin/stoplinux" <<'EOF'
