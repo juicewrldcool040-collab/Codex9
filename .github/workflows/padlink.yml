@@ -1,0 +1,168 @@
+# PadLink: PS4 Remote Play for Android, with setup for a jailbroken PS4.
+# A modified version of Momiji (github.com/yazanj082/momiji, AGPL v3). This file is the whole change: it gets Momiji's source,
+# applies the changes below, builds the APK and puts it under Releases.
+# Put it in a GitHub repository as .github/workflows/padlink.yml
+name: PadLink APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/padlink.yml']
+permissions:
+  contents: write
+concurrency: padlink
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SOURCE: https://github.com/yazanj082/momiji.git
+      COMMIT: bcd9cdef1427b9ad1303b20373dec4d7406c96fe
+    steps:
+      - name: Get the source
+        run: |
+          git init -q momiji && cd momiji
+          git remote add origin "$SOURCE"
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1 --jobs 4
+      - name: Write the changes
+        run: |
+          cat > patch.py <<'PADLINK_PATCH'
+          import os, re, sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          repo = os.environ.get('GITHUB_REPOSITORY', 'padlink/padlink')
+          app = root / 'android/app'
+          res = app / 'src/main/res'
+          java = app / 'src/main/java/com/metallic/chiaki'
+
+          def edit(path, *changes):
+              text = path.read_text(encoding='utf-8')
+              for old, new in changes:
+                  if text.count(old) != 1:
+                      sys.exit(f'{path}: expected once, found {text.count(old)} times: {old!r}')
+                  text = text.replace(old, new)
+              path.write_text(text, encoding='utf-8')
+
+          # An app of its own: name, ID, and only the two kinds of processor that phones have
+          edit(app / 'build.gradle',
+               ('applicationId "io.github.yazanj082.momiji"', 'applicationId "io.github.padlink.remoteplay"'),
+               ('minSdk 24', 'minSdk 26'),
+               ('versionName "1.2.1"', 'versionName "1.0"\n        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }'))
+
+          # A PS4 is chosen from the start
+          edit(java / 'regist/RegistViewModel.kt',
+               ('MutableLiveData<ConsoleVersion>(ConsoleVersion.PS5)', 'MutableLiveData<ConsoleVersion>(ConsoleVersion.PS4_GE_8)'))
+
+          # The Account ID as Apollo Save Tool shows it, too
+          (java / 'regist/AccountId.kt').write_text('''// SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
+
+          package com.metallic.chiaki.regist
+
+          /**
+           * An Account ID typed as 16 hexadecimal digits (Apollo Save Tool) or as a long decimal number, as the 8 bytes that
+           * registration takes, lowest byte first. Null when it is neither, such as Base64.
+           */
+          fun accountIdFromNumber(text: String): ByteArray?
+          {
+          	val typed = text.filterNot { it.isWhitespace() || it == '-' }.removePrefix("0x").removePrefix("0X")
+          	val value = when
+          	{
+          		typed.length == 16 -> typed.toULongOrNull(16)
+          		typed.length in 17..20 -> typed.toULongOrNull(10)
+          		else -> null
+          	} ?: return null
+          	if(value == 0UL)
+          		return null
+          	return ByteArray(8) { (value shr (8 * it)).toByte() }
+          }
+          ''', encoding='utf-8')
+          edit(java / 'regist/RegistActivity.kt',
+               ('try { Base64.decode(psnId, Base64.DEFAULT) } catch',
+                'accountIdFromNumber(psnId) ?: try { Base64.decode(psnId, Base64.DEFAULT) } catch'))
+
+          # Texts
+          for name in ('values/strings.xml', 'values-ar/strings.xml'):
+              path = res / name
+              lines = path.read_text(encoding='utf-8').split('\n')
+              keep = ('support_', 'action_support', 'preferences_about_credits_summary')
+              path.write_text('\n'.join(
+                  line if any(f'name="{k}' in line for k in keep) else line.replace('Momiji', 'PadLink') for line in lines), encoding='utf-8')
+          def text(name, value):
+              path = res / 'values/strings.xml'
+              old = path.read_text(encoding='utf-8')
+              new, n = re.subn(rf'(<string name="{name}"[^>]*>).*?(</string>)', lambda m: m[1] + value + m[2], old)
+              if n != 1:
+                  sys.exit(f'{path}: no single {name}')
+              path.write_text(new, encoding='utf-8')
+          text('regist_account_info', 'Jailbroken PS4: open Apollo Save Tool on it, look up your user\\\'s Account ID and type its 16 characters below. No PSN sign-in needed.\\n\\nOr, with a real PSN account:')
+          text('hint_regist_psn_account_id', 'Account ID (from Apollo, or Base64)')
+          text('regist_psn_account_id_invalid', 'Type the 16 characters that Apollo shows, or the Base64 ID that ends in =')
+          text('feedback_email', '')
+          text('issues_url', f'https://github.com/{repo}/issues')
+          text('source_url', f'https://github.com/{repo}')
+          text('preferences_about_source_summary', f'github.com/{repo}')
+          text('preferences_about_credits_summary', 'PadLink is a modified version of Momiji by yazanj082 (github.com/yazanj082/momiji), under the AGPL v3. Momiji is built on Chiaki by Florian Märkl, chiaki-ng by Street Pea and the Android version by SalamiTheMan, with all their contributors. Not affiliated with Sony Interactive Entertainment.')
+
+          # An icon and a TV banner of its own: two linked rounded shapes
+          LINK = ('M38,42h16a12,12 0 0 1 0,24h-16a12,12 0 0 1 0,-24z', 'M54,42h16a12,12 0 0 1 0,24h-16a12,12 0 0 1 0,-24z')
+          def vector(size, view, body):
+              w, h = size
+              return ('<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                      f'    android:width="{w}dp" android:height="{h}dp" android:viewportWidth="{view[0]}" android:viewportHeight="{view[1]}">\n'
+                      f'{body}</vector>\n')
+          def fill(color, data):
+              return f'    <path android:fillColor="{color}" android:pathData="{data}" />\n'
+          def links(a, b):
+              line = '    <path android:strokeColor="{}" android:strokeWidth="6" android:pathData="{}" />\n'
+              return line.format(a, LINK[0]) + line.format(b, LINK[1])
+          square = (108, 108)
+          draw = res / 'drawable'
+          (draw / 'ic_launcher_background.xml').write_text(vector(square, square, fill('#FF12343B', 'M0,0h108v108h-108z')))
+          (draw / 'ic_launcher_foreground.xml').write_text(vector(square, square, links('#FFF2C14E', '#FFEFF7F6')))
+          (draw / 'ic_launcher_monochrome.xml').write_text(vector(square, square, links('#FF000000', '#FF000000')))
+          (res / 'drawable-xhdpi/banner.png').unlink()
+          (draw / 'banner.xml').write_text(vector((320, 180), (192, 108),
+              fill('#FF12343B', 'M0,0h192v108h-192z') + '    <group android:translateX="42">\n' + links('#FFF2C14E', '#FFEFF7F6') + '    </group>\n'))
+          for size in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'):
+              for name in ('ic_launcher.png', 'ic_launcher_round.png'):
+                  (res / f'mipmap-{size}' / name).unlink()
+          print('patched')
+          PADLINK_PATCH
+      - name: Apply them
+        run: python3 patch.py momiji
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q protobuf-compiler
+          python3 -m venv "$HOME/py"
+          "$HOME/py/bin/pip" install -q setuptools protobuf grpcio-tools
+          echo "$HOME/py/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+      - name: Keep the signing key, so that updates install over the old version
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: padlink-signing-key
+      - name: Build
+        working-directory: momiji/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleFdroidDebug
+          cp app/build/outputs/apk/fdroid/debug/*.apk "$GITHUB_WORKSPACE/PadLink.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PadLink
+          path: PadLink.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "padlink-$GITHUB_RUN_NUMBER" PadLink.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "PadLink $GITHUB_RUN_NUMBER" --latest=false \
+            --notes "PS4 Remote Play for Android. A modified version of [Momiji](https://github.com/yazanj082/momiji) ($COMMIT), AGPL v3. The changes are in .github/workflows/padlink.yml."
